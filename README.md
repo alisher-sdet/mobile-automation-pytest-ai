@@ -14,15 +14,15 @@
 
 ```mermaid
 flowchart TD
-    A["GitHub / GitLab<br/>Repository"] -->|Manual Dispatch / CI| B["Self-Hosted Runner<br/>macOS Apple Silicon"]
-    B --> C1["Appium 4 + UiAutomator2<br/>Android Emulator (Pixel_8)"]
-    B --> C2["Appium 4 + XCUITest<br/>iOS Simulator (iPhone 16)"]
-    C1 & C2 -->|send_keys + conftest.py| D["Sanitizer + ArtifactCollector<br/>DLP Masking (Stage 1)"]
-    D --> E["artifacts/failures/<br/>*.log + *.xml + *.png"]
-    E -->|Allure Report| R["allure-pytest<br/>Sanitized Attachments Only"]
-    E -->|if: failure| F["ai-test-failure-analyzer<br/>cli.py --dir artifacts/failures/"]
-    F -->|Zero Cloud Egress| G["Local Ollama<br/>qwen2.5-coder:latest"]
-    G -->|Sanitized Verdict Only| I["Telegram Bot API<br/>Zero-Leak Alerting (Stage 2)"]
+    A["GitHub / GitLab"] -->|CI Dispatch| B["Self-Hosted Mac<br/>Apple Silicon"]
+    B --> C1["Appium 4<br/>Android Pixel_8"]
+    B --> C2["Appium 4<br/>iOS iPhone 16"]
+    C1 & C2 -->|DLP Hook| D["Sanitizer<br/>Stage 1 Masking"]
+    D --> E["artifacts/failures/<br/>log / xml / png"]
+    E -->|Sanitized| R["Allure Report"]
+    E -->|if: failure| F["AI Failure<br/>Analyzer CLI"]
+    F -->|Zero Egress| G["Local Ollama<br/>qwen2.5-coder"]
+    G -->|Verdict Only| I["Telegram Alert<br/>Stage 2 Gate"]
 ```
 
 ## Ключевые инженерные особенности
