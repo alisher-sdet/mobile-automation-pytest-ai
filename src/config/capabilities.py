@@ -20,9 +20,15 @@ APP_IDS: Final[dict[Platform, str]] = {
     "ios": "org.wdiodemoapp",
 }
 
-DEFAULT_APP_RELATIVE_PATHS: Final[dict[Platform, Path]] = {
-    "android": PORTFOLIO_ROOT / "mobile-automation-wdio-ai" / "apps" / "android" / "wdio-demo.apk",
-    "ios": PORTFOLIO_ROOT / "mobile-automation-wdio-ai" / "apps" / "ios" / "wdio-demo.app",
+DEFAULT_APP_CANDIDATES: Final[dict[Platform, tuple[Path, ...]]] = {
+    "android": (
+        PORTFOLIO_ROOT / "mobile-automation-wdio-ai" / "apps" / "android" / "wdio-demo.apk",
+        Path.home() / "Documents" / "05_Portfolio" / "mobile-automation-wdio-ai" / "apps" / "android" / "wdio-demo.apk",
+    ),
+    "ios": (
+        PORTFOLIO_ROOT / "mobile-automation-wdio-ai" / "apps" / "ios" / "wdio-demo.app",
+        Path.home() / "Documents" / "05_Portfolio" / "mobile-automation-wdio-ai" / "apps" / "ios" / "wdio-demo.app",
+    ),
 }
 
 
@@ -39,14 +45,25 @@ def get_app_id(platform: Platform) -> str:
 def resolve_app_path(platform: Platform, app_path_override: str | None = None) -> Path:
     """Resolve target .apk or .app path from CLI/env override or shared portfolio apps dir."""
     raw_path = app_path_override or os.getenv("APP_PATH")
-    candidate = Path(raw_path).expanduser().resolve() if raw_path else DEFAULT_APP_RELATIVE_PATHS[platform]
+    if raw_path:
+        candidate = Path(raw_path).expanduser().resolve()
+        if not candidate.exists():
+            raise FileNotFoundError(
+                f"Target {platform} application artifact not found at '{candidate}'. "
+                "Set APP_PATH or pass --app-path."
+            )
+        return candidate
 
-    if not candidate.exists():
-        raise FileNotFoundError(
-            f"Target {platform} application artifact not found at '{candidate}'. "
-            "Set APP_PATH or pass --app-path."
-        )
-    return candidate
+    candidates = DEFAULT_APP_CANDIDATES[platform]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+
+    checked = ", ".join(str(path) for path in candidates)
+    raise FileNotFoundError(
+        f"Target {platform} application artifact not found in [{checked}]. "
+        "Set APP_PATH or pass --app-path."
+    )
 
 
 def build_driver_options(

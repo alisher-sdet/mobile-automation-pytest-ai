@@ -25,6 +25,28 @@ def test_resolve_app_path_uses_shared_portfolio_binaries() -> None:
 
 
 @pytest.mark.unit
+def test_resolve_app_path_falls_back_to_home_portfolio(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_portfolio = tmp_path / "05_Portfolio"
+    fake_apk = fake_portfolio / "mobile-automation-wdio-ai" / "apps" / "android" / "wdio-demo.apk"
+    fake_apk.parent.mkdir(parents=True)
+    fake_apk.write_bytes(b"APK")
+
+    monkeypatch.delenv("APP_PATH", raising=False)
+    monkeypatch.setattr(
+        "src.config.capabilities.DEFAULT_APP_CANDIDATES",
+        {
+            "android": (tmp_path / "runner_work" / "wdio-demo.apk", fake_apk),
+            "ios": (tmp_path / "runner_work" / "wdio-demo.app",),
+        },
+    )
+
+    assert resolve_app_path("android") == fake_apk
+
+
+@pytest.mark.unit
 def test_resolve_app_path_raises_on_missing_override(tmp_path: Path) -> None:
     missing = tmp_path / "does-not-exist.apk"
     with pytest.raises(FileNotFoundError):

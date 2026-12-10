@@ -50,7 +50,7 @@ jobs:
           .venv/bin/pip install --upgrade pip -q
           .venv/bin/pip install -r requirements.txt -q
           .venv/bin/ruff check src tests
-          .venv/bin/pytest tests/unit -m unit --no-cov || .venv/bin/pytest tests/unit -m unit
+          .venv/bin/pytest tests/unit -m unit
 
       - name: Verify Target APK & Boot Android Emulator
         run: |
