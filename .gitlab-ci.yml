@@ -1,0 +1,112 @@
+stages:
+  - verify
+  - test_android
+  - test_ios
+
+variables:
+  TARGET_PLATFORM:
+    value: "both"
+    options:
+      - "both"
+      - "android"
+      - "ios"
+    description: "Target mobile platform for E2E execution"
+  ANDROID_DEVICE_NAME: "Pixel_8"
+  ANDROID_PLATFORM_VERSION: "14"
+  IOS_DEVICE_NAME: "iPhone 16"
+  IOS_PLATFORM_VERSION: "18.6"
+  APPIUM_SERVER_URL: "http://127.0.0.1:4723"
+  LLM_BASE_URL: "http://localhost:11434/v1"
+  LLM_MODEL: "qwen2.5-coder:latest"
+  GEMINI_API_KEY: ""
+
+.macos_runner_base:
+  tags:
+    - macos
+    - self-hosted
+  before_script:
+    - export PATH="/opt/homebrew/bin:${ANDROID_HOME:-$HOME/Library/Android/sdk}/emulator:${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools:$PATH"
+    - '[ -s "$HOME/.nvm/nvm.sh" ] && \. "$HOME/.nvm/nvm.sh" && nvm use default || true'
+    - rm -rf artifacts/failures artifacts/server allure-results allure-report
+    - mkdir -p artifacts/failures artifacts/server
+    - '[ -d ".venv" ] || python3 -m venv .venv'
+    - .venv/bin/pip install -r requirements.txt -q
+
+lint_and_unit:
+  stage: verify
+  extends: .macos_runner_base
+  script:
+    - .venv/bin/ruff check src tests
+    - .venv/bin/pytest tests/unit -m unit
+
+e2e_android:
+  stage: test_android
+  extends: .macos_runner_base
+  needs: ["lint_and_unit"]
+  rules:
+    - if: '$TARGET_PLATFORM == "both" || $TARGET_PLATFORM == "android"'
+  script:
+    - export APP_PATH="${APP_PATH:-$HOME/Documents/05_Portfolio/mobile-automation-wdio-ai/apps/android/wdio-demo.apk}"
+    - test -f "$APP_PATH"
+    - |
+      if ! adb devices | grep -q "emulator-"; then
+        nohup emulator -avd "$ANDROID_DEVICE_NAME" -no-window -no-audio -no-boot-anim > artifacts/server/emulator.log 2>&1 &
+        adb wait-for-device
+        until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
+      fi
+    - lsof -ti:4723 | xargs kill -9 2>/dev/null || true
+    - nohup appium --address 127.0.0.1 --port 4723 --relaxed-security > artifacts/server/appium-android.log 2>&1 &
+    - for i in $(seq 1 30); do curl -sf http://127.0.0.1:4723/status >/dev/null 2>&1 && break || sleep 1; done
+    - caffeinate -i .venv/bin/pytest tests/specs --platform=android
+  after_script:
+    - |
+      if [ -n "$(ls -A artifacts/failures/*.log 2>/dev/null)" ]; then
+        if ! curl -sf http://localhost:11434/api/tags >/dev/null 2>&1; then
+          nohup ollama serve > artifacts/server/ollama.log 2>&1 &
+          sleep 3
+        fi
+        "$HOME/Documents/05_Portfolio/ai-test-failure-analyzer/.venv/bin/python" \
+          "$HOME/Documents/05_Portfolio/ai-test-failure-analyzer/cli.py" \
+          --dir artifacts/failures/ 2>&1 | tee artifacts/ai-triage-report.txt || true
+      fi
+    - npx --yes allure-commandline generate allure-results --clean -o artifacts/allure-report || true
+    - lsof -ti:4723 | xargs kill 2>/dev/null || true
+    - adb devices | grep emulator | cut -f1 | xargs -I {} adb -s {} emu kill || true
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - artifacts/
+
+e2e_ios:
+  stage: test_ios
+  extends: .macos_runner_base
+  needs: ["lint_and_unit"]
+  rules:
+    - if: '$TARGET_PLATFORM == "both" || $TARGET_PLATFORM == "ios"'
+  script:
+    - export APP_PATH="${APP_PATH:-$HOME/Documents/05_Portfolio/mobile-automation-wdio-ai/apps/ios/wdio-demo.app}"
+    - test -d "$APP_PATH"
+    - lsof -ti:4723 | xargs kill -9 2>/dev/null || true
+    - nohup appium --address 127.0.0.1 --port 4723 --relaxed-security > artifacts/server/appium-ios.log 2>&1 &
+    - for i in $(seq 1 30); do curl -sf http://127.0.0.1:4723/status >/dev/null 2>&1 && break || sleep 1; done
+    - caffeinate -i .venv/bin/pytest tests/specs --platform=ios
+  after_script:
+    - |
+      if [ -n "$(ls -A artifacts/failures/*.log 2>/dev/null)" ]; then
+        if ! curl -sf http://localhost:11434/api/tags >/dev/null 2>&1; then
+          nohup ollama serve > artifacts/server/ollama.log 2>&1 &
+          sleep 3
+        fi
+        "$HOME/Documents/05_Portfolio/ai-test-failure-analyzer/.venv/bin/python" \
+          "$HOME/Documents/05_Portfolio/ai-test-failure-analyzer/cli.py" \
+          --dir artifacts/failures/ 2>&1 | tee artifacts/ai-triage-report.txt || true
+      fi
+    - npx --yes allure-commandline generate allure-results --clean -o artifacts/allure-report || true
+    - lsof -ti:4723 | xargs kill 2>/dev/null || true
+    - xcrun simctl shutdown all || true
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - artifacts/

@@ -1,0 +1,16 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.env
+.DS_Store
+
+artifacts/*
+!artifacts/.gitkeep
+allure-results/
+allure-report/
+
+docs/
